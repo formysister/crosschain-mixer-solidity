@@ -81,8 +81,7 @@ describe("AintiVirusMixer", function () {
             mixer = await MixerFactory.deploy(
                 (await token.getAddress()),
                 (await verifier.getAddress()),
-                (await poseidon.getAddress()),
-                user1.address
+                (await poseidon.getAddress())
             );
 
             await mixer.waitForDeployment();
@@ -128,6 +127,16 @@ describe("AintiVirusMixer", function () {
                 deposits.push({ secret, nullifier, commitment, amount: depositAmount, mode });
             }
         });
+
+        it("Insert leaf(commitment) from Solana", async () => {
+            const { secret, nullifier } = ZkSnark.generateSecretAndNullifier();
+            const commitment = ZkSnark.computeCommitment(secret, nullifier, BigInt(100), 3);
+
+            const tx = await mixer.insertLeafFromSolana(
+                CryptoUtil.bigIntToBytes32(commitment)
+            );
+            await tx.wait();
+        })
 
         it("Parse events / Rebuild merkle tree", async () => {
             const filter = await mixer.filters.Deposit();

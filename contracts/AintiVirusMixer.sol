@@ -33,10 +33,7 @@ contract AintiVirusMixer is
     IVerifier public immutable verifier;
     IERC20Metadata public immutable mixToken;
 
-    address payable public feeCollector; // Fee collector address for operator gas fee
-
-    uint256 public fee; // ERC20 token fee amount for operator
-    uint256 public refund; // ETH fee amount for operator
+    uint256 public feeRate; // fee percentage amount for operator
     uint256 public minETHDepositAmount; // Minimum deposit amount for ETH
     uint256 public minTokenDepositAmount; // Minimum deposit amount for token
 
@@ -53,6 +50,34 @@ contract AintiVirusMixer is
         uint[6] pubSignals;
     }
 
+    uint256 public stakingSeasonPeriod;
+    uint256 public currentStakeSeason;
+
+    struct StakeSeason {
+        uint256 seasonId;
+        uint256 startTimestamp;
+        uint256 endTimestamp;
+        uint256 totalStakedEthAmount;
+        uint256 totalStakedTokenAmount;
+        uint256 totalRewardEthAmount;
+        uint256 totalRewardTokenAmount;
+        uint256 totalEthWeightValue;
+        uint256 totalTokenWeightValue;
+        bool started;
+    }
+
+    struct StakerRecord {
+        uint256 seasonId;
+        uint256 stakedTimestamp;
+        uint256 stakedEthAmount;
+        uint256 stakedTokenAmount;
+        uint256 ethWeightValue;
+        uint256 tokenWeightValue;
+    }
+
+    mapping(uint256 => StakeSeason) public stakeSeasons;
+    mapping(address => mapping(uint256 => StakerRecord)) public stakeRecords;
+
     event Deposit(
         bytes32 indexed commitment,
         uint32 leafIndex,
@@ -63,23 +88,35 @@ contract AintiVirusMixer is
     constructor(
         address _token,
         address _verifier,
-        address _hasher,
-        address payable _feeCollector
+        address _hasher
     ) MerkleTreeWithHistory(24, IPoseidon(_hasher)) {
         mixToken = IERC20Metadata(_token);
 
         verifier = IVerifier(_verifier);
 
-        feeCollector = _feeCollector;
-
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
         _grantRole(OPERATOR_ROLE, msg.sender);
 
-        fee = 100; // 100 tokens for fee
-        refund = 0.001 ether; // 0.001 ether for fee
+        feeRate = 250; // 0.25%
 
         minETHDepositAmount = 0.01 ether;
         minTokenDepositAmount = 500 * (10 ** mixToken.decimals());
+
+        currentStakeSeason = 1;
+        stakingSeasonPeriod = 30 days;
+
+        stakeSeasons[currentStakeSeason] = StakeSeason(
+            currentStakeSeason,
+            block.timestamp,
+            block.timestamp + stakingSeasonPeriod,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            true
+        );
     }
 
     /**
@@ -105,6 +142,8 @@ contract AintiVirusMixer is
         uint32 insertedIndex = _insert(_commitment);
         commitments[_commitment] = true;
 
+        uint256 fee = (_amount * feeRate) / 100000;
+
         if (_mode == 1 || _mode == 3) {
             /**
                 mode 1 is ETH to ETH (simple mix)
@@ -115,6 +154,8 @@ contract AintiVirusMixer is
                 "Deposit amount is under than minimum deposit amount"
             );
             require(msg.value >= _amount, "Insufficient ETH deposit");
+
+            stakeSeasons[currentStakeSeason].totalRewardEthAmount += fee;
         } else if (_mode == 2 || _mode == 4) {
             /**
                 mode 2 is AINTI(ERC20) to AINTI(ERC20) (simple mix)
@@ -128,6 +169,9 @@ contract AintiVirusMixer is
                 mixToken.balanceOf(msg.sender) >= _amount,
                 "Insufficient ERC20 balance"
             );
+
+            stakeSeasons[currentStakeSeason].totalRewardTokenAmount += fee;
+
             SafeERC20.safeTransferFrom(
                 mixToken,
                 msg.sender,
@@ -153,10 +197,7 @@ contract AintiVirusMixer is
     function withdraw(
         WithdrawalProof calldata _proof,
         address payable _recipient
-    ) public onlyRole(OPERATOR_ROLE) nonReentrant {
-        // Record gas left before deposit XD
-        uint256 gasStart = gasleft();
-
+    ) public nonReentrant {
         bytes32 nullifierHash = bytes32(_proof.pubSignals[0]);
         require(
             nullifierHashes[nullifierHash] == false,
@@ -183,54 +224,177 @@ contract AintiVirusMixer is
         uint256 amount = _proof.pubSignals[1];
         uint256 mode = _proof.pubSignals[2];
 
+        uint256 fee = (amount * feeRate) / 100000;
+
         // Withdrawal process
         if (mode == 1 || mode == 3) {
             /**
                 mode 1 is ETH to ETH (simple mix)
                 mode 3 is ETH to SOL (bridged mix)
              */
-            _recipient.sendValue(amount - refund);
-
-            // Fee transfer process (ETH)
-            if (refund > 0) {
-                feeCollector.sendValue(refund);
-            }
+            _recipient.sendValue(amount - fee);
         } else if (mode == 2 || mode == 4) {
             /**
                 mode 2 is AINTI(ERC20) to AINTI(ERC20) (simple mix)
                 mode 4 is AINTI(SPL) to AINTI(SPL) (bridged mix)
              */
-            uint256 feeAmount = fee * (10 ** mixToken.decimals());
-            SafeERC20.safeTransfer(mixToken, _recipient, amount - feeAmount);
-
-            // Fee transfer process (ERC20)
-            if (fee > 0) {
-                /**
-                    mode 2 is AINTI(ERC20) to AINTI(ERC20) (simple mix)
-                    mode 4 is AINTI(SPL) to AINTI(SPL) (bridged mix)
-                */
-                SafeERC20.safeTransfer(mixToken, feeCollector, feeAmount);
-            }
+            SafeERC20.safeTransfer(mixToken, _recipient, amount - fee);
         }
-
-        uint256 gasUsed = gasStart - gasleft();
-        refund = gasUsed * tx.gasprice;
     }
 
-    /**
-     * @dev Updates the operator address for the contract, ensuring the new operator
-     *      is different from the current one.
-     * @param _feeCollector The new operator address.
-     * @notice Only callable by accounts with OPERATOR_ROLE.
-     */
-    function setFeeCollector(
-        address payable _feeCollector
-    ) external onlyRole(OPERATOR_ROLE) {
+    function insertLeafFromSolana(bytes32 _leaf) public onlyRole(OPERATOR_ROLE) nonReentrant {
+        require(!commitments[_leaf], "The commitment has been submitted");
+
+        // Set deposit commitment TRUE
+        uint32 insertedIndex = _insert(_leaf);
+        commitments[_leaf] = true;
+
+        emit Deposit(_leaf, insertedIndex, block.timestamp);
+    }
+
+    function stakeEther(uint256 amount) public payable nonReentrant {
         require(
-            feeCollector != _feeCollector,
-            "New operator must not be same with current operator"
+            block.timestamp <= stakeSeasons[currentStakeSeason].endTimestamp,
+            "Current staking season expired"
         );
-        feeCollector = _feeCollector;
+        require(amount <= msg.value, "Invalid staking amount");
+
+        // Increase total staked ETH amount in the current seasoon
+        stakeSeasons[currentStakeSeason].totalStakedEthAmount += amount;
+
+        // Calculate and increase user's staking weight value
+        uint256 daysLeftTillSeasonEnd = (stakeSeasons[currentStakeSeason]
+            .endTimestamp - block.timestamp) / 86400;
+        uint256 stakerWeight = amount * daysLeftTillSeasonEnd;
+
+        stakeSeasons[currentStakeSeason].totalEthWeightValue += stakerWeight;
+
+        stakeRecords[msg.sender][currentStakeSeason].stakedEthAmount += amount;
+        stakeRecords[msg.sender][currentStakeSeason].stakedTimestamp = block
+            .timestamp;
+        stakeRecords[msg.sender][currentStakeSeason]
+            .seasonId = currentStakeSeason;
+        stakeRecords[msg.sender][currentStakeSeason]
+            .ethWeightValue += stakerWeight;
+    }
+
+    function stakeToken(uint256 amount) public payable nonReentrant {
+        require(
+            block.timestamp <= stakeSeasons[currentStakeSeason].endTimestamp,
+            "Current staking season expired"
+        );
+
+        // Transfer token from staker to contract
+        SafeERC20.safeTransferFrom(mixToken, msg.sender, address(this), amount);
+
+        // Increase total staked token amount in the current seasoon
+        stakeSeasons[currentStakeSeason].totalStakedTokenAmount += amount;
+
+        // Calculate and increase user's staking weight value
+        uint256 daysLeftTillSeasonEnd = (stakeSeasons[currentStakeSeason]
+            .endTimestamp - block.timestamp) / 86400;
+        uint256 stakerWeight = amount * daysLeftTillSeasonEnd;
+
+        stakeSeasons[currentStakeSeason].totalTokenWeightValue += stakerWeight;
+
+        stakeRecords[msg.sender][currentStakeSeason]
+            .stakedTokenAmount += amount;
+        stakeRecords[msg.sender][currentStakeSeason].stakedTimestamp = block
+            .timestamp;
+        stakeRecords[msg.sender][currentStakeSeason]
+            .seasonId = currentStakeSeason;
+        stakeRecords[msg.sender][currentStakeSeason]
+            .tokenWeightValue += stakerWeight;
+    }
+
+    function claim(uint256 seasonId) public payable nonReentrant {
+        require(seasonId <= currentStakeSeason, "Season is not started yet");
+        require(
+            stakeSeasons[seasonId].endTimestamp < block.timestamp,
+            "Current season is still active"
+        );
+
+        require(
+            stakeRecords[msg.sender][seasonId].ethWeightValue > 0 ||
+                stakeRecords[msg.sender][seasonId].tokenWeightValue > 0,
+            "No reward to claim"
+        );
+
+        if (stakeRecords[msg.sender][seasonId].ethWeightValue > 0) {
+            uint256 ethReward = (stakeSeasons[seasonId].totalRewardEthAmount *
+                stakeRecords[msg.sender][seasonId].ethWeightValue) /
+                stakeSeasons[seasonId].totalEthWeightValue;
+
+            // ETH claim process
+            payable(msg.sender).sendValue(ethReward);
+
+            // Reset stake records
+            stakeRecords[msg.sender][seasonId].ethWeightValue = 0;
+        }
+
+        if (stakeRecords[msg.sender][seasonId].tokenWeightValue > 0) {
+            uint256 tokenReward = (stakeSeasons[seasonId]
+                .totalRewardTokenAmount *
+                stakeRecords[msg.sender][seasonId].tokenWeightValue) /
+                stakeSeasons[seasonId].totalTokenWeightValue;
+
+            // Token claim process
+            SafeERC20.safeTransfer(mixToken, msg.sender, tokenReward);
+
+            // Reset stake records
+            stakeRecords[msg.sender][seasonId].tokenWeightValue = 0;
+        }
+    }
+
+    function unstake(uint256 seasonId) public payable nonReentrant {
+        require(
+            seasonId <= currentStakeSeason,
+            "Stake season is not started yet"
+        );
+        require(
+            stakeSeasons[seasonId].endTimestamp < block.timestamp,
+            "Current season is still active"
+        );
+
+        require(
+            stakeRecords[msg.sender][seasonId].stakedEthAmount > 0 ||
+                stakeRecords[msg.sender][seasonId].stakedTokenAmount > 0,
+            "No staked balance to unstake"
+        );
+
+        if (stakeRecords[msg.sender][seasonId].stakedEthAmount > 0) {
+            // Unstaking process
+            payable(msg.sender).sendValue(stakeRecords[msg.sender][seasonId].stakedEthAmount);
+
+            // Reset stake record
+            stakeRecords[msg.sender][seasonId].stakedEthAmount = 0;
+        }
+
+        if (stakeRecords[msg.sender][seasonId].stakedTokenAmount > 0) {
+            // Unstaking process
+            SafeERC20.safeTransfer(mixToken, msg.sender, stakeRecords[msg.sender][seasonId].stakedTokenAmount);
+
+            // Reset stake record
+            stakeRecords[msg.sender][seasonId].stakedTokenAmount = 0;
+        }
+    }
+
+    function startStakeSeason() public onlyRole(OPERATOR_ROLE) {
+        require(
+            stakeSeasons[currentStakeSeason].endTimestamp < block.timestamp,
+            "Current season is still active"
+        );
+
+        // Transfer current season's data to next season
+        stakeSeasons[currentStakeSeason + 1] = stakeSeasons[currentStakeSeason];
+
+        stakeSeasons[currentStakeSeason + 1].startTimestamp = block.timestamp;
+        stakeSeasons[currentStakeSeason + 1].endTimestamp =
+            block.timestamp +
+            stakingSeasonPeriod;
+        stakeSeasons[currentStakeSeason + 1].started = true;
+
+        currentStakeSeason++;
     }
 
     function setMinETHDepositValue(
@@ -251,28 +415,21 @@ contract AintiVirusMixer is
     }
 
     /**
-     * @dev Updates the refund amount for ETH-based withdrawals, ensuring the new
-     *      value is different from the current one.
-     * @param _refund The new refund amount.
-     * @notice Only callable by accounts with OPERATOR_ROLE.
-     */
-    function setRefund(uint256 _refund) external onlyRole(OPERATOR_ROLE) {
-        require(
-            refund != _refund,
-            "New value must not be same with current value"
-        );
-        refund = _refund;
-    }
-
-    /**
      * @dev Updates the fee amount for ERC20-based withdrawals, ensuring the new
      *      value is different from the current one.
      * @param _fee The new fee amount.
      * @notice Only callable by accounts with OPERATOR_ROLE.
      */
-    function setFee(uint256 _fee) external onlyRole(OPERATOR_ROLE) {
-        require(fee != _fee, "New value must not be same with current value");
-        fee = _fee;
+    function setFeeRate(uint256 _fee) external onlyRole(OPERATOR_ROLE) {
+        require(
+            feeRate != _fee,
+            "New value must not be same with current value"
+        );
+        feeRate = _fee;
+    }
+
+    function getCurrentStakeSeason() public view returns(uint256) {
+        return currentStakeSeason;
     }
 
     receive() external payable {}
