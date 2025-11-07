@@ -144,11 +144,7 @@ contract AintiVirusMixer is
 
         uint256 fee = (_amount * feeRate) / 100000;
 
-        if (_mode == 1 || _mode == 3) {
-            /**
-                mode 1 is ETH to ETH (simple mix)
-                mode 3 is ETH to SOL (bridged mix)
-             */
+        if (_mode == 1) {
             require(
                 msg.value >= minETHDepositAmount,
                 "Deposit amount is under than minimum deposit amount"
@@ -156,11 +152,7 @@ contract AintiVirusMixer is
             require(msg.value >= _amount, "Insufficient ETH deposit");
 
             stakeSeasons[currentStakeSeason].totalRewardEthAmount += fee;
-        } else if (_mode == 2 || _mode == 4) {
-            /**
-                mode 2 is AINTI(ERC20) to AINTI(ERC20) (simple mix)
-                mode 4 is AINTI(SPL) to AINTI(SPL) (bridged mix)
-            */
+        } else if (_mode == 2) {
             require(
                 _amount >= minTokenDepositAmount,
                 "Deposit amount is under than minimum deposit amount"
@@ -227,17 +219,9 @@ contract AintiVirusMixer is
         uint256 fee = (amount * feeRate) / 100000;
 
         // Withdrawal process
-        if (mode == 1 || mode == 3) {
-            /**
-                mode 1 is ETH to ETH (simple mix)
-                mode 3 is ETH to SOL (bridged mix)
-             */
+        if (mode == 1) {
             _recipient.sendValue(amount - fee);
-        } else if (mode == 2 || mode == 4) {
-            /**
-                mode 2 is AINTI(ERC20) to AINTI(ERC20) (simple mix)
-                mode 4 is AINTI(SPL) to AINTI(SPL) (bridged mix)
-             */
+        } else if (mode == 2) {
             SafeERC20.safeTransfer(mixToken, _recipient, amount - fee);
         }
     }
