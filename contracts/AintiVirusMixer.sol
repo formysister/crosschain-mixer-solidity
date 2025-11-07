@@ -118,7 +118,7 @@ contract AintiVirusMixer is
             true
         );
     }
-    
+
     function deposit(
         uint256 _mode,
         uint256 _amount,
@@ -137,7 +137,7 @@ contract AintiVirusMixer is
                 msg.value >= minETHDepositAmount,
                 "Deposit amount is under than minimum deposit amount"
             );
-            require(msg.value >= _amount, "Insufficient ETH deposit");
+            require(msg.value >= _amount + fee, "Insufficient ETH deposit");
 
             stakeSeasons[currentStakeSeason].totalRewardEthAmount += fee;
         } else if (_mode == 2) {
@@ -146,20 +146,20 @@ contract AintiVirusMixer is
                 "Deposit amount is under than minimum deposit amount"
             );
             require(
-                mixToken.balanceOf(msg.sender) >= _amount,
+                mixToken.balanceOf(msg.sender) >= _amount + fee,
                 "Insufficient ERC20 balance"
             );
-
-            stakeSeasons[currentStakeSeason].totalRewardTokenAmount += fee;
 
             SafeERC20.safeTransferFrom(
                 mixToken,
                 msg.sender,
                 address(this),
-                _amount
+                _amount + fee
             );
+
+            stakeSeasons[currentStakeSeason].totalRewardTokenAmount += fee;
         } else {
-            revert("Invalid mixing mode");
+            revert("Invalid mode");
         }
 
         emit Deposit(_commitment, insertedIndex, block.timestamp);
@@ -201,6 +201,8 @@ contract AintiVirusMixer is
             _recipient.sendValue(amount - fee);
         } else if (mode == 2) {
             SafeERC20.safeTransfer(mixToken, _recipient, amount - fee);
+        } else {
+            revert("Invalid mode");
         }
     }
 
@@ -277,11 +279,11 @@ contract AintiVirusMixer is
                 stakeRecords[msg.sender][seasonId].ethWeightValue) /
                 stakeSeasons[seasonId].totalEthWeightValue;
 
-            // ETH claim process
-            payable(msg.sender).sendValue(ethReward);
-
             // Reset stake records
             stakeRecords[msg.sender][seasonId].ethWeightValue = 0;
+
+            // ETH claim process
+            payable(msg.sender).sendValue(ethReward);
         }
 
         if (stakeRecords[msg.sender][seasonId].tokenWeightValue > 0) {
@@ -290,11 +292,11 @@ contract AintiVirusMixer is
                 stakeRecords[msg.sender][seasonId].tokenWeightValue) /
                 stakeSeasons[seasonId].totalTokenWeightValue;
 
-            // Token claim process
-            SafeERC20.safeTransfer(mixToken, msg.sender, tokenReward);
-
             // Reset stake records
             stakeRecords[msg.sender][seasonId].tokenWeightValue = 0;
+            
+            // Token claim process
+            SafeERC20.safeTransfer(mixToken, msg.sender, tokenReward);
         }
     }
 
@@ -315,19 +317,19 @@ contract AintiVirusMixer is
         );
 
         if (stakeRecords[msg.sender][seasonId].stakedEthAmount > 0) {
-            // Unstaking process
-            payable(msg.sender).sendValue(stakeRecords[msg.sender][seasonId].stakedEthAmount);
-
             // Reset stake record
             stakeRecords[msg.sender][seasonId].stakedEthAmount = 0;
+            
+            // Unstaking process
+            payable(msg.sender).sendValue(stakeRecords[msg.sender][seasonId].stakedEthAmount);
         }
 
         if (stakeRecords[msg.sender][seasonId].stakedTokenAmount > 0) {
-            // Unstaking process
-            SafeERC20.safeTransfer(mixToken, msg.sender, stakeRecords[msg.sender][seasonId].stakedTokenAmount);
-
             // Reset stake record
             stakeRecords[msg.sender][seasonId].stakedTokenAmount = 0;
+
+            // Unstaking process
+            SafeERC20.safeTransfer(mixToken, msg.sender, stakeRecords[msg.sender][seasonId].stakedTokenAmount);
         }
     }
 
