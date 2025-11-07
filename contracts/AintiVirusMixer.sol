@@ -123,8 +123,7 @@ contract AintiVirusMixer is
      * @dev Deposits funds (ETH or ERC20 tokens) into the contract for mixing,
      *      supporting multiple modes for simple and bridged mixing operations.
      *      Records the commitment to prevent reuse and handles gas refund calculation.
-     * @param _mode The mixing mode (1: ETH to ETH, 2: AINTI ERC20 to AINTI ERC20,
-     *              3: ETH to SOL, 4: AINTI SPL to AINTI SPL).
+     * @param _mode The mixing mode
      * @param _amount The amount of ETH or tokens to deposit.
      * @param _commitment A unique commitment hash to track the deposit.
      * @notice Requires sufficient balance and valid mode. Updates deposit and
