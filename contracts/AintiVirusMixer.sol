@@ -118,18 +118,7 @@ contract AintiVirusMixer is
             true
         );
     }
-
-    /**
-     * @dev Deposits funds (ETH or ERC20 tokens) into the contract for mixing,
-     *      supporting multiple modes for simple and bridged mixing operations.
-     *      Records the commitment to prevent reuse and handles gas refund calculation.
-     * @param _mode The mixing mode
-     * @param _amount The amount of ETH or tokens to deposit.
-     * @param _commitment A unique commitment hash to track the deposit.
-     * @notice Requires sufficient balance and valid mode. Updates deposit and
-     *         withdrawal commitments, and calculates gas refund for the transaction.
-     * @custom:security Prevents reentrancy attacks during execution.
-     */
+    
     function deposit(
         uint256 _mode,
         uint256 _amount,
@@ -175,16 +164,6 @@ contract AintiVirusMixer is
 
         emit Deposit(_commitment, insertedIndex, block.timestamp);
     }
-
-    /**
-     * @dev Processes a withdrawal of funds (ETH or ERC20 tokens) based on a
-     *      zero-knowledge proof, supporting multiple mixing modes. Verifies the proof,
-     *      checks nullifier usage, and transfers funds to the recipient while handling fees.
-     * @param _proof The withdrawal proof containing public signals and proof components.
-     * @param _recipient The address to receive the withdrawn funds.
-     * @notice Only callable by accounts with OPERATOR_ROLE. Prevents reentrancy attacks.
-     * @custom:non-reentrant Ensures the function cannot be reentered during execution.
-     */
     function withdraw(
         WithdrawalProof calldata _proof,
         address payable _recipient
@@ -223,16 +202,6 @@ contract AintiVirusMixer is
         } else if (mode == 2) {
             SafeERC20.safeTransfer(mixToken, _recipient, amount - fee);
         }
-    }
-
-    function insertLeafFromSolana(bytes32 _leaf) public onlyRole(OPERATOR_ROLE) nonReentrant {
-        require(!commitments[_leaf], "The commitment has been submitted");
-
-        // Set deposit commitment TRUE
-        uint32 insertedIndex = _insert(_leaf);
-        commitments[_leaf] = true;
-
-        emit Deposit(_leaf, insertedIndex, block.timestamp);
     }
 
     function stakeEther(uint256 amount) public payable nonReentrant {
