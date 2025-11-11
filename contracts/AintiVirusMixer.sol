@@ -194,13 +194,11 @@ contract AintiVirusMixer is
         uint256 amount = _proof.pubSignals[1];
         uint256 mode = _proof.pubSignals[2];
 
-        uint256 fee = (amount * feeRate) / 100000;
-
         // Withdrawal process
         if (mode == 1) {
-            _recipient.sendValue(amount - fee);
+            _recipient.sendValue(amount);
         } else if (mode == 2) {
-            SafeERC20.safeTransfer(mixToken, _recipient, amount - fee);
+            SafeERC20.safeTransfer(mixToken, _recipient, amount);
         } else {
             revert("Invalid mode");
         }
