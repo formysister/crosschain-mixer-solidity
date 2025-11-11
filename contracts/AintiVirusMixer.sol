@@ -67,8 +67,10 @@ contract AintiVirusMixer is
     }
 
     struct StakerRecord {
-        uint256 seasonId;
-        uint256 stakedTimestamp;
+        uint256 ethStakedSeasonId;
+        uint256 tokenStakedSeasonId;
+        uint256 ethStakedTimestamp;
+        uint256 tokenStakedTimestamp;
         uint256 stakedEthAmount;
         uint256 stakedTokenAmount;
         uint256 ethWeightValue;
@@ -212,7 +214,7 @@ contract AintiVirusMixer is
         require(amount <= msg.value, "Invalid staking amount");
 
         require(
-            stakeRecords[msg.sender].stakedEthAmount == 0 && stakeRecords[msg.sender].stakedTokenAmount == 0,
+            stakeRecords[msg.sender].stakedEthAmount == 0,
             "User already staked"
         );
 
@@ -226,10 +228,10 @@ contract AintiVirusMixer is
 
         stakeSeasons[currentStakeSeason].totalEthWeightValue += stakerWeight;
 
-        stakeRecords[msg.sender].stakedEthAmount += amount;
-        stakeRecords[msg.sender].stakedTimestamp = block.timestamp;
-        stakeRecords[msg.sender].seasonId = currentStakeSeason;
-        stakeRecords[msg.sender].ethWeightValue += stakerWeight;
+        stakeRecords[msg.sender].stakedEthAmount = amount;
+        stakeRecords[msg.sender].ethStakedTimestamp = block.timestamp;
+        stakeRecords[msg.sender].ethStakedSeasonId = currentStakeSeason;
+        stakeRecords[msg.sender].ethWeightValue = stakerWeight;
     }
 
     function stakeToken(uint256 amount) public payable nonReentrant {
@@ -239,7 +241,7 @@ contract AintiVirusMixer is
         );
 
         require(
-            stakeRecords[msg.sender].stakedEthAmount == 0 && stakeRecords[msg.sender].stakedTokenAmount == 0,
+            stakeRecords[msg.sender].stakedTokenAmount == 0,
             "User already staked"
         );
 
@@ -256,13 +258,13 @@ contract AintiVirusMixer is
 
         stakeSeasons[currentStakeSeason].totalTokenWeightValue += stakerWeight;
 
-        stakeRecords[msg.sender].stakedTokenAmount += amount;
-        stakeRecords[msg.sender].stakedTimestamp = block.timestamp;
-        stakeRecords[msg.sender].seasonId = currentStakeSeason;
-        stakeRecords[msg.sender].tokenWeightValue += stakerWeight;
+        stakeRecords[msg.sender].stakedTokenAmount = amount;
+        stakeRecords[msg.sender].ethStakedTimestamp = block.timestamp;
+        stakeRecords[msg.sender].ethStakedSeasonId = currentStakeSeason;
+        stakeRecords[msg.sender].tokenWeightValue = stakerWeight;
     }
 
-    function claim(uint256 seasonId) public payable nonReentrant {
+    function claimEth(uint256 seasonId) public payable nonReentrant {
         require(seasonId <= currentStakeSeason, "Season is not started yet");
         require(
             stakeSeasons[seasonId].endTimestamp < block.timestamp,
@@ -270,64 +272,100 @@ contract AintiVirusMixer is
         );
 
         require(
-            stakeRecords[msg.sender].ethWeightValue > 0 || stakeRecords[msg.sender].tokenWeightValue > 0,
+            stakeRecords[msg.sender].ethWeightValue > 0,
             "No reward to claim"
         );
 
-        require(addressToSeasonClaimed[msg.sender][seasonId] == false, "User already claimed this season's rewards");
+        require(
+            addressToSeasonClaimed[msg.sender][seasonId] == false,
+            "User already claimed this season's rewards"
+        );
 
         addressToSeasonClaimed[msg.sender][seasonId] = true;
 
         uint256 ethWeightValue = 0;
-        uint256 tokenWeightValue = 0;
 
-        if(seasonId == stakeRecords[msg.sender].seasonId) {
+        if (seasonId == stakeRecords[msg.sender].ethStakedSeasonId) {
             ethWeightValue = stakeRecords[msg.sender].ethWeightValue;
-            tokenWeightValue = stakeRecords[msg.sender].tokenWeightValue;
-        }
-        else {
-            ethWeightValue = stakeRecords[msg.sender].stakedEthAmount * (stakingSeasonPeriod / DAY_IN_SECONDS);
-            tokenWeightValue = stakeRecords[msg.sender].stakedTokenAmount * (stakingSeasonPeriod / DAY_IN_SECONDS);
-        }
-
-        if (ethWeightValue > 0) {
-            uint256 ethReward = (stakeSeasons[seasonId].totalRewardEthAmount * ethWeightValue) / stakeSeasons[seasonId].totalEthWeightValue;
-
-            // ETH claim process
-            payable(msg.sender).sendValue(ethReward);
+        } else {
+            ethWeightValue =
+                stakeRecords[msg.sender].stakedEthAmount *
+                (stakingSeasonPeriod / DAY_IN_SECONDS);
         }
 
-        if (tokenWeightValue > 0) {
-            uint256 tokenReward = (stakeSeasons[seasonId].totalRewardTokenAmount * tokenWeightValue) /stakeSeasons[seasonId].totalTokenWeightValue;
-            
-            // Token claim process
-            SafeERC20.safeTransfer(mixToken, msg.sender, tokenReward);
-        }
+        uint256 ethReward = (stakeSeasons[seasonId].totalRewardEthAmount *
+            ethWeightValue) / stakeSeasons[seasonId].totalEthWeightValue;
+
+        // ETH claim process
+        payable(msg.sender).sendValue(ethReward);
     }
 
-    function unstake() public payable nonReentrant {
+    function claimToken(uint256 seasonId) public payable nonReentrant {
+        require(seasonId <= currentStakeSeason, "Season is not started yet");
         require(
-            stakeRecords[msg.sender].stakedEthAmount > 0 || stakeRecords[msg.sender].stakedTokenAmount > 0,
+            stakeSeasons[seasonId].endTimestamp < block.timestamp,
+            "Current season is still active"
+        );
+
+        require(
+            stakeRecords[msg.sender].tokenWeightValue > 0,
+            "No reward to claim"
+        );
+
+        require(
+            addressToSeasonClaimed[msg.sender][seasonId] == false,
+            "User already claimed this season's rewards"
+        );
+
+        addressToSeasonClaimed[msg.sender][seasonId] = true;
+
+        uint256 tokenWeightValue = 0;
+
+        if (seasonId == stakeRecords[msg.sender].tokenStakedSeasonId) {
+            tokenWeightValue = stakeRecords[msg.sender].tokenWeightValue;
+        } else {
+            tokenWeightValue =
+                stakeRecords[msg.sender].stakedTokenAmount *
+                (stakingSeasonPeriod / DAY_IN_SECONDS);
+        }
+
+        uint256 tokenReward = (stakeSeasons[seasonId].totalRewardTokenAmount *
+            tokenWeightValue) / stakeSeasons[seasonId].totalTokenWeightValue;
+
+        // Token claim process
+        SafeERC20.safeTransfer(mixToken, msg.sender, tokenReward);
+    }
+
+    function unstakeEth() public payable nonReentrant {
+        require(
+            stakeRecords[msg.sender].stakedEthAmount > 0,
             "No staked balance to unstake"
         );
 
-        if (stakeRecords[msg.sender].stakedEthAmount > 0) {
-            // Reset stake record
-            stakeRecords[msg.sender].stakedEthAmount = 0;
-            stakeRecords[msg.sender].ethWeightValue = 0;
-            
-            // Unstaking process
-            payable(msg.sender).sendValue(stakeRecords[msg.sender].stakedEthAmount);
-        }
+        // Reset stake record
+        stakeRecords[msg.sender].stakedEthAmount = 0;
+        stakeRecords[msg.sender].ethWeightValue = 0;
 
-        if (stakeRecords[msg.sender].stakedTokenAmount > 0) {
-            // Reset stake record
-            stakeRecords[msg.sender].stakedTokenAmount = 0;
-            stakeRecords[msg.sender].tokenWeightValue = 0;
+        // Unstaking process
+        payable(msg.sender).sendValue(stakeRecords[msg.sender].stakedEthAmount);
+    }
 
-            // Unstaking process
-            SafeERC20.safeTransfer(mixToken, msg.sender, stakeRecords[msg.sender].stakedTokenAmount);
-        }
+    function unstakeToken() public payable nonReentrant {
+        require(
+            stakeRecords[msg.sender].stakedTokenAmount > 0,
+            "No staked balance to unstake"
+        );
+
+        // Reset stake record
+        stakeRecords[msg.sender].stakedTokenAmount = 0;
+        stakeRecords[msg.sender].tokenWeightValue = 0;
+
+        // Unstaking process
+        SafeERC20.safeTransfer(
+            mixToken,
+            msg.sender,
+            stakeRecords[msg.sender].stakedTokenAmount
+        );
     }
 
     function startStakeSeason() public onlyRole(OPERATOR_ROLE) {
@@ -344,9 +382,13 @@ contract AintiVirusMixer is
             block.timestamp +
             stakingSeasonPeriod;
 
-        stakeSeasons[currentStakeSeason + 1].totalEthWeightValue += stakeSeasons[currentStakeSeason + 1].totalStakedEthAmount * (stakingSeasonPeriod / DAY_IN_SECONDS);
+        stakeSeasons[currentStakeSeason + 1].totalEthWeightValue +=
+            stakeSeasons[currentStakeSeason + 1].totalStakedEthAmount *
+            (stakingSeasonPeriod / DAY_IN_SECONDS);
 
-        stakeSeasons[currentStakeSeason + 1].totalTokenWeightValue += stakeSeasons[currentStakeSeason + 1].totalStakedTokenAmount * (stakingSeasonPeriod / DAY_IN_SECONDS);
+        stakeSeasons[currentStakeSeason + 1].totalTokenWeightValue +=
+            stakeSeasons[currentStakeSeason + 1].totalStakedTokenAmount *
+            (stakingSeasonPeriod / DAY_IN_SECONDS);
 
         currentStakeSeason++;
     }
@@ -376,7 +418,9 @@ contract AintiVirusMixer is
         feeRate = _fee;
     }
 
-    function setStakingSeasonPeriod(uint256 _period) external onlyRole(OPERATOR_ROLE) {
+    function setStakingSeasonPeriod(
+        uint256 _period
+    ) external onlyRole(OPERATOR_ROLE) {
         require(
             stakingSeasonPeriod != _period,
             "New value must not be same with current value"
@@ -384,11 +428,13 @@ contract AintiVirusMixer is
         stakingSeasonPeriod = _period;
     }
 
-    function getCurrentStakeSeason() public view returns(uint256) {
+    function getCurrentStakeSeason() public view returns (uint256) {
         return currentStakeSeason;
     }
 
-    function calculateDepositAmount(uint256 _amount) public view returns(uint256) {
+    function calculateDepositAmount(
+        uint256 _amount
+    ) public view returns (uint256) {
         uint256 fee = (_amount * feeRate) / 100000;
 
         return fee + _amount;
