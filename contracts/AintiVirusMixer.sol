@@ -260,8 +260,8 @@ contract AintiVirusMixer is
         stakeSeasons[currentStakeSeason].totalTokenWeightValue += stakerWeight;
 
         stakeRecords[msg.sender].stakedTokenAmount = amount;
-        stakeRecords[msg.sender].ethStakedTimestamp = block.timestamp;
-        stakeRecords[msg.sender].ethStakedSeasonId = currentStakeSeason;
+        stakeRecords[msg.sender].tokenStakedTimestamp = block.timestamp;
+        stakeRecords[msg.sender].tokenStakedSeasonId = currentStakeSeason;
         stakeRecords[msg.sender].tokenWeightValue = stakerWeight;
     }
 
