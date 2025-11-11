@@ -79,7 +79,8 @@ contract AintiVirusMixer is
 
     mapping(uint256 => StakeSeason) public stakeSeasons;
     mapping(address => StakerRecord) public stakeRecords;
-    mapping(address => mapping(uint256 => bool)) public addressToSeasonClaimed;
+    mapping(address => mapping(uint256 => bool)) public addressToSeasonClaimedEth;
+    mapping(address => mapping(uint256 => bool)) public addressToSeasonClaimedToken;
 
     event Deposit(
         bytes32 indexed commitment,
@@ -277,11 +278,11 @@ contract AintiVirusMixer is
         );
 
         require(
-            addressToSeasonClaimed[msg.sender][seasonId] == false,
+            addressToSeasonClaimedEth[msg.sender][seasonId] == false,
             "User already claimed this season's rewards"
         );
 
-        addressToSeasonClaimed[msg.sender][seasonId] = true;
+        addressToSeasonClaimedEth[msg.sender][seasonId] = true;
 
         uint256 ethWeightValue = 0;
 
@@ -313,11 +314,11 @@ contract AintiVirusMixer is
         );
 
         require(
-            addressToSeasonClaimed[msg.sender][seasonId] == false,
+            addressToSeasonClaimedToken[msg.sender][seasonId] == false,
             "User already claimed this season's rewards"
         );
 
-        addressToSeasonClaimed[msg.sender][seasonId] = true;
+        addressToSeasonClaimedToken[msg.sender][seasonId] = true;
 
         uint256 tokenWeightValue = 0;
 
