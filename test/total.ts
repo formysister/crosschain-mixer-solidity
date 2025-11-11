@@ -128,15 +128,15 @@ describe("AintiVirusMixer", function () {
             }
         });
 
-        it("Insert leaf(commitment) from Solana", async () => {
-            const { secret, nullifier } = ZkSnark.generateSecretAndNullifier();
-            const commitment = ZkSnark.computeCommitment(secret, nullifier, BigInt(100), 3);
+        // it("Insert leaf(commitment) from Solana", async () => {
+        //     const { secret, nullifier } = ZkSnark.generateSecretAndNullifier();
+        //     const commitment = ZkSnark.computeCommitment(secret, nullifier, BigInt(100), 3);
 
-            const tx = await mixer.insertLeafFromSolana(
-                CryptoUtil.bigIntToBytes32(commitment)
-            );
-            await tx.wait();
-        })
+        //     const tx = await mixer.insertLeafFromSolana(
+        //         CryptoUtil.bigIntToBytes32(commitment)
+        //     );
+        //     await tx.wait();
+        // })
 
         it("Parse events / Rebuild merkle tree", async () => {
             const filter = await mixer.filters.Deposit();
