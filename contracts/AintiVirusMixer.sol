@@ -378,6 +378,14 @@ contract AintiVirusMixer is
         feeRate = _fee;
     }
 
+    function setStakingSeasonPeriod(uint256 _period) external onlyRole(OPERATOR_ROLE) {
+        require(
+            stakingSeasonPeriod != _period,
+            "New value must not be same with current value"
+        );
+        stakingSeasonPeriod = _period;
+    }
+
     function getCurrentStakeSeason() public view returns(uint256) {
         return currentStakeSeason;
     }
