@@ -30,6 +30,8 @@ contract AintiVirusMixer is
 
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
     uint256 public constant DAY_IN_SECONDS = 86400;
+    uint256 public constant MODE_ETH = 1;
+    uint256 public constant MODE_TOKEN = 2;
 
     IVerifier public immutable verifier;
     IERC20Metadata public immutable mixToken;
@@ -135,7 +137,7 @@ contract AintiVirusMixer is
 
         uint256 fee = (_amount * feeRate) / 100000;
 
-        if (_mode == 1) {
+        if (_mode == MODE_ETH) {
             require(
                 msg.value >= minETHDepositAmount,
                 "Deposit amount is under than minimum deposit amount"
@@ -143,7 +145,7 @@ contract AintiVirusMixer is
             require(msg.value >= _amount + fee, "Insufficient ETH deposit");
 
             stakeSeasons[currentStakeSeason].totalRewardEthAmount += fee;
-        } else if (_mode == 2) {
+        } else if (_mode == MODE_TOKEN) {
             require(
                 _amount >= minTokenDepositAmount,
                 "Deposit amount is under than minimum deposit amount"
@@ -198,9 +200,9 @@ contract AintiVirusMixer is
         uint256 mode = _proof.pubSignals[2];
 
         // Withdrawal process
-        if (mode == 1) {
+        if (mode == MODE_ETH) {
             _recipient.sendValue(amount);
-        } else if (mode == 2) {
+        } else if (mode == MODE_TOKEN) {
             SafeERC20.safeTransfer(mixToken, _recipient, amount);
         } else {
             revert("Invalid mode");
@@ -235,7 +237,7 @@ contract AintiVirusMixer is
         stakeRecords[msg.sender].ethWeightValue = stakerWeight;
     }
 
-    function stakeToken(uint256 amount) public payable nonReentrant {
+    function stakeToken(uint256 amount) public nonReentrant {
         require(
             block.timestamp <= stakeSeasons[currentStakeSeason].endTimestamp,
             "Current staking season expired"
@@ -265,7 +267,7 @@ contract AintiVirusMixer is
         stakeRecords[msg.sender].tokenWeightValue = stakerWeight;
     }
 
-    function claimEth(uint256 seasonId) public payable nonReentrant {
+    function claimEth(uint256 seasonId) public nonReentrant {
         require(seasonId <= currentStakeSeason, "Season is not started yet");
         require(
             stakeSeasons[seasonId].endTimestamp < block.timestamp,
@@ -301,7 +303,7 @@ contract AintiVirusMixer is
         payable(msg.sender).sendValue(ethReward);
     }
 
-    function claimToken(uint256 seasonId) public payable nonReentrant {
+    function claimToken(uint256 seasonId) public nonReentrant {
         require(seasonId <= currentStakeSeason, "Season is not started yet");
         require(
             stakeSeasons[seasonId].endTimestamp < block.timestamp,
@@ -343,12 +345,14 @@ contract AintiVirusMixer is
             "No staked balance to unstake"
         );
 
+        uint256 releaseAmount = stakeRecords[msg.sender].stakedEthAmount;
+
         // Reset stake record
         stakeRecords[msg.sender].stakedEthAmount = 0;
         stakeRecords[msg.sender].ethWeightValue = 0;
 
         // Unstaking process
-        payable(msg.sender).sendValue(stakeRecords[msg.sender].stakedEthAmount);
+        payable(msg.sender).sendValue(releaseAmount);
     }
 
     function unstakeToken() public payable nonReentrant {
@@ -356,6 +360,8 @@ contract AintiVirusMixer is
             stakeRecords[msg.sender].stakedTokenAmount > 0,
             "No staked balance to unstake"
         );
+
+        uint256 releaseAmount = stakeRecords[msg.sender].stakedTokenAmount;
 
         // Reset stake record
         stakeRecords[msg.sender].stakedTokenAmount = 0;
@@ -365,7 +371,7 @@ contract AintiVirusMixer is
         SafeERC20.safeTransfer(
             mixToken,
             msg.sender,
-            stakeRecords[msg.sender].stakedTokenAmount
+            releaseAmount
         );
     }
 
