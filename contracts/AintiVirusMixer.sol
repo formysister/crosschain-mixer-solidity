@@ -275,6 +275,11 @@ contract AintiVirusMixer is
         );
 
         require(
+            stakeRecords[msg.sender].ethStakedSeasonId <= seasonId,
+            "Trying to claim on invalid season"
+        );
+
+        require(
             stakeRecords[msg.sender].ethWeightValue > 0,
             "No reward to claim"
         );
@@ -308,6 +313,11 @@ contract AintiVirusMixer is
         require(
             stakeSeasons[seasonId].endTimestamp < block.timestamp,
             "Current season is still active"
+        );
+
+        require(
+            stakeRecords[msg.sender].tokenStakedSeasonId <= seasonId,
+            "Trying to claim on invalid season"
         );
 
         require(
@@ -347,6 +357,9 @@ contract AintiVirusMixer is
 
         uint256 releaseAmount = stakeRecords[msg.sender].stakedEthAmount;
 
+        // Reduce weight value for stake season
+        stakeSeasons[stakeRecords[msg.sender].ethStakedSeasonId].totalEthWeightValue -= stakeRecords[msg.sender].ethWeightValue;
+
         // Reset stake record
         stakeRecords[msg.sender].stakedEthAmount = 0;
         stakeRecords[msg.sender].ethWeightValue = 0;
@@ -362,6 +375,9 @@ contract AintiVirusMixer is
         );
 
         uint256 releaseAmount = stakeRecords[msg.sender].stakedTokenAmount;
+
+        // Reduce weight value for stake season
+        stakeSeasons[stakeRecords[msg.sender].tokenStakedSeasonId].totalTokenWeightValue -= stakeRecords[msg.sender].tokenWeightValue;
 
         // Reset stake record
         stakeRecords[msg.sender].stakedTokenAmount = 0;
