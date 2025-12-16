@@ -7,7 +7,7 @@ const config: HardhatUserConfig = {
     solidity: "0.8.28",
     networks: {
         mainnet: {
-            url: "https://mainnet.infura.io/v3/f7a4b78abc4a432e854e137c7fc70186",
+            url: "https://mainnet.infura.io/v3/{infura_api_key}",
             // url: "https://ethereum-rpc.publicnode.com",
             accounts: [process.env.PRIVKEY as string],
             gas: "auto",
@@ -17,26 +17,23 @@ const config: HardhatUserConfig = {
         },
         localnode: {
 			url: "http://127.0.0.1:8545",
-			accounts: [
-                "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
-                "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
-                "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"
-            ],
+			accounts: [],
 			blockGasLimit: 0x1fffffffffffff,
             forking: {
-                url: "https://mainnet.infura.io/v3/f7a4b78abc4a432e854e137c7fc70186",
+                url: "https://mainnet.infura.io/v3/{infura_api_key}",
                 enabled: true
-            }
+            },
+            timeout: 1000000
 		},
         hardhat: {
             forking: {
-                url: "https://mainnet.infura.io/v3/f7a4b78abc4a432e854e137c7fc70186",
-                enabled: true
+                url: "https://mainnet.infura.io/v3/{infura_api_key}",
+                enabled: true,
             }
 		}
     },
     etherscan: {
-        apiKey: "1FTHWYZGTW9TKZA72FTFDBY13UUIRP3SMI" // Etherscan
+        apiKey: "{etherscan API key}" // Etherscan
     }
 };
 

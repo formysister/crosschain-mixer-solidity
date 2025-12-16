@@ -2,8 +2,8 @@ import { expect } from "chai";
 import hre, { ethers } from "hardhat";
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import {
-    AintiVirusMixer,
-    AintiVirusMixer__factory,
+    CrossChainMixer,
+    CrossChainMixer__factory,
     Poseidon,
     Poseidon__factory,
     Groth16Verifier,
@@ -16,7 +16,7 @@ import MerkleTreeClient from "../MerkleTree";
 import ZkSnark from "../zksnark/ZkSnark";
 import CryptoUtil from "../utils";
 
-describe("AintiVirusMixer", function () {
+describe("CrossChainMixer", function () {
     let token: ERC20Standard;
     let poseidon: Poseidon;
     let verifier: Groth16Verifier;
@@ -36,7 +36,7 @@ describe("AintiVirusMixer", function () {
         it("Should deploy the base token contract successfully", async () => {
             const TokenFactory = (await ethers.getContractFactory("ERC20Standard")) as ERC20Standard__factory;
 
-            token = await TokenFactory.deploy("AintiVirus", "AINTI");
+            token = await TokenFactory.deploy("ZKSnark", "ZKS");
             await token.waitForDeployment();
 
             const address = await token.getAddress();

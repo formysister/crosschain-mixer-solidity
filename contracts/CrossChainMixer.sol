@@ -19,7 +19,7 @@ interface IVerifier {
     ) external view returns (bool);
 }
 
-contract AintiVirusMixer is
+contract CrossChainMixer is
     MerkleTreeWithHistory,
     ReentrancyGuard,
     AccessControl
